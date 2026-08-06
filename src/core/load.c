@@ -72,12 +72,12 @@ NOT IMPL jint readInt()
 	return i;
 }
 #else
-#define readInt(i) {i = *(jint*)codefilepos; codefilepos += 4;}
+#define readInt(i) {if (codefilepos + 4 > codefileend) sys_panic("CODEFILE: read past end of file (readInt)"); i = *(jint*)codefilepos; codefilepos += 4;}
 #endif
 
-#define readShort(i) {i = *(jshort*)codefilepos; codefilepos += 2;}
+#define readShort(i) {if (codefilepos + 2 > codefileend) sys_panic("CODEFILE: read past end of file (readShort)"); i = *(jshort*)codefilepos; codefilepos += 2;}
 
-#define readByte(i) {i = *(jbyte*)codefilepos; codefilepos += 1;}
+#define readByte(i) {if (codefilepos + 1 > codefileend) sys_panic("CODEFILE: read past end of file (readByte)"); i = *(jbyte*)codefilepos; codefilepos += 1;}
 
 #define readStringData(buf, nBytes) { memcpy(buf, codefilepos, nBytes); codefilepos += nBytes; buf[nBytes] = '\0';}
 
@@ -85,7 +85,7 @@ NOT IMPL jint readInt()
 
 //#define readStringID(buf) { jint id ; readInt(id); buf = string_table[id]; }
 
-#define readString(buf) { buf = codefilepos; while(*codefilepos != 0){codefilepos++;}; codefilepos++; }
+#define readString(buf) { buf = codefilepos; while(codefilepos < codefileend && *codefilepos != 0){codefilepos++;}; if (codefilepos >= codefileend) sys_panic("CODEFILE: unterminated string (readString)"); codefilepos++; }
 
 #define readStringID(buf) { jint id ; readInt(id); \
 	if(id < string_table_size) {buf = (char *)string_table[id];} \
@@ -94,7 +94,7 @@ NOT IMPL jint readInt()
 
 //#define readAllocString(buf) {jint nBytes; readInt(nBytes);  if (nBytes >= 10000) sys_panic("nBytes too large\n"); buf = malloc_string(domain, nBytes+1); readStringData(buf, nBytes);}
 
-#define readCode(buf, nbytes) {  memcpy(buf, codefilepos, nbytes); codefilepos += nbytes;}
+#define readCode(buf, nbytes) {  if ((nbytes) < 0 || (codefileend - codefilepos) < (nbytes)) sys_panic("CODEFILE: read past end of file (readCode)"); memcpy(buf, codefilepos, nbytes); codefilepos += nbytes;}
 
 
 ArrayDesc *vmSpecialAllocMultiArray(ClassDesc * elemClass, jint dim, jint sizes);
@@ -1276,9 +1276,11 @@ char *testCheckSumAndVersion(char *filename, char *codefile, int size)
 {
 	jint i, checksum, version;
 	char *codefilepos;
+	char *codefileend;
 	char *processor;
 
 	codefilepos = codefile;
+	codefileend = codefile + size;
 
 	checksum = 0;
 	for (i = 0; i < size - 4; i++) {
@@ -1316,6 +1318,7 @@ SharedLibDesc *loadSharedLibrary(DomainDesc * domain, char *filename, TempMemory
 	jint totalNumberOfClasses;
 	SharedLibDesc *neededLib;
 	char *codefilepos;
+	char *codefileend;
 	jint *string_table;
 	jint string_table_size;
 	jint dummy;
@@ -1337,6 +1340,7 @@ SharedLibDesc *loadSharedLibrary(DomainDesc * domain, char *filename, TempMemory
 		//printf("%s not found!\n",filename);
 		return NULL;
 	}
+	codefileend = codefilepos + size;
 
 	codefilepos = testCheckSumAndVersion(filename, codefilepos, size);
 

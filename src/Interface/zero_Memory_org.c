@@ -902,7 +902,7 @@ void memory_set8(MemoryProxy * self, jint where, jbyte what)
 	size = self->size;
 
 	/* debugz(("Memory set8 %lx pos=%ld value=%d\n", (jint)self, pos, value); */
-	if (where >= size) {
+	if (where >= size || where < 0) {
 		DZMemoryProxy *m = (DZMemoryProxy *) (self->dz);
 		printf("dzm:%p mem:%p size:%d ref:%d valid:%d\n", m, m->mem, m->size, m->refcount, m->valid);
 #ifdef DEBUG_MEMORY_CREATION
@@ -976,7 +976,7 @@ void memory_set16(ObjectDesc * self, jint where, jshort what)
 	size = self->data[0];
 
 	/* debugz(("Memory set16 %lx pos=%ld value=%d\n", (jint)self, pos, value); */
-	if (where >= size / sizeof(jshort))
+	if (where >= size / sizeof(jshort) || where < 0)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	ptr[where] = what;
 }
@@ -996,7 +996,7 @@ jshort memory_get16(ObjectDesc * self, jint where)
 	size = self->data[0];
 
 	/*debugz(("Memory get16 %lx pos=%ld\n", (jint)self, pos); */
-	if (where >= size / sizeof(jshort))
+	if (where >= size / sizeof(jshort) || where < 0)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	return ptr[where];
 }
@@ -1029,7 +1029,7 @@ void memory_set32(ObjectDesc * self, jint where, jint what)
 	ASSERTMEMORY(self);
 
 	CHECKVALID(self);
-	if (where >= (size >> 2))
+	if (where >= (size >> 2) || where < 0)
 		exceptionHandlerMsg(THROW_RuntimeException, "Writing Memory access out of range");
 	ptr[where] = what;
 }
@@ -1044,7 +1044,7 @@ jint memory_get32(ObjectDesc * self, jint where)
 	ASSERTMEMORY(self);
 	CHECKVALID(self);
 
-	if (where >= size / sizeof(jint))
+	if (where >= size / sizeof(jint) || where < 0)
 		extern_panic("Reading Memory access out of range");
 	return ptr[where];
 }
@@ -1067,7 +1067,7 @@ void memory_fill16(ObjectDesc * self, jshort what, jint where, jint length)
 		printStackTrace("SLOWOPERATION-FILL16 ", curthr(), &self - 2);
 #endif
 	debugdm(("Memory fill16 %lx where=%ld what=%d length=%ld\n", (jint) self, where, what, length));
-	if ((where + length) > size / sizeof(jshort))
+	if (where < 0 || length < 0 || (where + length) > size / sizeof(jshort))
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);;
 //    for(ptr += where; length > 0; ++ptr, --length)
 //      *ptr = what;
@@ -1090,7 +1090,7 @@ void memory_fill32(ObjectDesc * self, jint what, jint where, jint length)
 		printStackTrace("SLOWOPERATION-FILL32 ", curthr(), &self - 2);
 #endif
 	debugdm(("Memory fill32 %lx where=%ld what=%ld length=%ld\n", (jint) self, where, what, length));
-	if ((where + length) > size / sizeof(jint))
+	if (where < 0 || length < 0 || (where + length) > size / sizeof(jint))
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);;
 	for (ptr += where; length > 0; ++ptr, --length)
 		*ptr = what;
@@ -1173,10 +1173,10 @@ void memory_copy(ObjectDesc * self, jint from, jint to, jint len)
 	CHECK_NULL_PTR(self);
 	CHECKVALID(self);
 	size = self->data[0];
-	if (to + len > size) {
+	if (to < 0 || len < 0 || to + len > size) {
 		sys_panic("to+len out of range");
 	}
-	if (from + len > size) {
+	if (from < 0 || from + len > size) {
 		sys_panic("from+len out of range");
 	}
 	mem = (jbyte *) self->data[1];
@@ -1199,9 +1199,9 @@ void memory_copyToByteArray(ObjectDesc * self, ArrayDesc * bytes, jint array_off
 	srcSize = self->data[0];
 	dstSize = bytes->size;
 
-	if (mem_offset + len > srcSize)
+	if (mem_offset < 0 || len < 0 || mem_offset + len > srcSize)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
-	if (array_offset + len > dstSize)
+	if (array_offset < 0 || array_offset + len > dstSize)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 
 	src = self->data[1];
@@ -1227,14 +1227,14 @@ void memory_copyFromByteArray(ObjectDesc * self, ArrayDesc * bytes, jint array_o
 	dstSize = self->data[0];
 	srcSize = bytes->size;
 
-	if (mem_offset + len > dstSize) {
+	if (mem_offset < 0 || len < 0 || mem_offset + len > dstSize) {
 #ifdef DEBUG
 		printf("mem_offset+len > dstSize : %d+%d>%d\n", mem_offset, len, dstSize);
 #endif
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	}
 
-	if (array_offset + len > srcSize) {
+	if (array_offset < 0 || array_offset + len > srcSize) {
 #ifdef DEBUG
 		printf("array_offset+len > srcSize : %d+%d>%d\n", array_offset, len, srcSize);
 #endif
@@ -1267,7 +1267,7 @@ void memory_copyToMemory(MemoryProxy * self, MemoryProxy * dst, jint srcOffset, 
 
 	dstSize = dst->size;
 	srcSize = self->size;
-	if ((dstOffset + len > dstSize) || (srcOffset + len > srcSize))
+	if (dstOffset < 0 || srcOffset < 0 || len < 0 || (dstOffset + len > dstSize) || (srcOffset + len > srcSize))
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	mem = (jbyte *) dst->mem + dstOffset;
 	smem = (jbyte *) self->mem + srcOffset;
@@ -1305,7 +1305,7 @@ void memory_copyFromMemory(MemoryProxy * self, MemoryProxy * src, jint srcOffset
 	mem = (jbyte *) self->mem + dstOffset;
 	dstSize = self->size;
 	srcSize = src->size;
-	if ((dstOffset + len > dstSize) || (srcOffset + len > srcSize))
+	if (dstOffset < 0 || srcOffset < 0 || len < 0 || (dstOffset + len > dstSize) || (srcOffset + len > srcSize))
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 #if 0
 	for (i = 0; i < len; i++) {
