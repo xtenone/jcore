@@ -1330,11 +1330,15 @@ SharedLibDesc *loadSharedLibrary(DomainDesc * domain, char *filename, TempMemory
 
 	DISABLE_IRQ;
 
-	/* FIXME: Don't check DomainZero */
-	if (domain->id != 0) {
-		/* check if sufficient stack space exist to run this function */
-		CHECK_STACK_SIZE(domain, 512);
-	}
+	/* check if sufficient stack space exists to run this function; this
+	 * guards the recursive descent into loadSharedLibrary() for each
+	 * "needed lib" dependency below, so an unbounded/circular dependency
+	 * chain in a loaded library throws StackOverflowError instead of
+	 * silently overrunning the native stack. Previously skipped for
+	 * DomainZero, but load() always loads into domainZero (see the
+	 * FIXME on that call site), so that exemption left this recursion
+	 * unguarded for every caller in the current code path. */
+	CHECK_STACK_SIZE(domain, 512);
 
 	if ((codefilepos = read_codefile(filename, &size)) == NULL) {
 		//printf("%s not found!\n",filename);

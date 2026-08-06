@@ -641,6 +641,11 @@ void receive_portalcall(u4_t serviceIndex)
 #endif				/* DBG_DEP */
 
 		numberArgs = method->numberOfArgs;
+		/* myparams[0]=obj plus myparams[1..numberArgs] must fit in the
+		 * MYPARAMS_SIZE-byte buffer allocated below; numberOfArgs comes
+		 * from loaded library data and is otherwise unvalidated. */
+		if (numberArgs < 0 || numberArgs >= (jint) (MYPARAMS_SIZE / sizeof(u4_t)))
+			sys_panic("receive_portalcall: numberOfArgs out of range for myparams buffer");
 		argTypeMap = method->argTypeMap;
 		returnType = method->returnType;
 
