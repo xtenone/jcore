@@ -625,12 +625,18 @@ void receive_portalcall(u4_t serviceIndex)
 		methodIndex = source->depMethodIndex;
 		obj = (ObjectDesc *) svc->obj;
 		ASSERTOBJECT(obj);
-		code = (code_t) obj->vtable[methodIndex];
 
 		/* Copy parameters from caller domain */
 		targetClass = obj2ClassDesc(obj);
 
-		ASSERT(methodIndex < targetClass->vtableSize);
+		/* methodIndex comes from the calling domain (source->depMethodIndex);
+		 * validate it before it is used to index vtable/methodVtable below.
+		 * This must not be an ASSERT(), which compiles to nothing outside
+		 * DEBUG builds. */
+		if (methodIndex < 0 || methodIndex >= targetClass->vtableSize)
+			sys_panic("receive_portalcall: methodIndex out of range for vtable");
+
+		code = (code_t) obj->vtable[methodIndex];
 
 		method = targetClass->methodVtable[methodIndex];
 		ASSERT(method);

@@ -515,7 +515,7 @@ static int dzmemory_split3(DZMemoryProxy * dzm, jint offset, jint len, DZMemoryP
 	ASSERT(dzm->valid == 1);
 	ASSERT(dzm->mem != NULL);
 
-	if (offset < 0 || len < 0 || offset + len > dzm->size)
+	if (offset < 0 || len < 0 || len > dzm->size - offset)
 		return -1;
 
 	domain = curdom();
@@ -1067,7 +1067,7 @@ void memory_fill16(ObjectDesc * self, jshort what, jint where, jint length)
 		printStackTrace("SLOWOPERATION-FILL16 ", curthr(), &self - 2);
 #endif
 	debugdm(("Memory fill16 %lx where=%ld what=%d length=%ld\n", (jint) self, where, what, length));
-	if (where < 0 || length < 0 || (where + length) > size / sizeof(jshort))
+	if (where < 0 || length < 0 || length > size / sizeof(jshort) - where)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);;
 //    for(ptr += where; length > 0; ++ptr, --length)
 //      *ptr = what;
@@ -1090,7 +1090,7 @@ void memory_fill32(ObjectDesc * self, jint what, jint where, jint length)
 		printStackTrace("SLOWOPERATION-FILL32 ", curthr(), &self - 2);
 #endif
 	debugdm(("Memory fill32 %lx where=%ld what=%ld length=%ld\n", (jint) self, where, what, length));
-	if (where < 0 || length < 0 || (where + length) > size / sizeof(jint))
+	if (where < 0 || length < 0 || length > size / sizeof(jint) - where)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);;
 	for (ptr += where; length > 0; ++ptr, --length)
 		*ptr = what;
@@ -1121,12 +1121,14 @@ void memory_clear(ObjectDesc * self)
 void memory_move(ObjectDesc * self, jint __dst, jint __src, jint count)
 {
 	jint size = self->data[0];
-	jbyte *dst = (jbyte *) self->data[1] + __dst;
-	jbyte *src = (jbyte *) self->data[1] + __src;
+	jbyte *dst, *src;
 	int d0, d1, d2, d3;
 
-	if ((__dst + count) > size || (__src + count) > size)
+	if (__dst < 0 || __src < 0 || count < 0 || count > size - __dst || count > size - __src)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
+
+	dst = (jbyte *) self->data[1] + __dst;
+	src = (jbyte *) self->data[1] + __src;
 
 	if (dst < src) {
 		__asm__ __volatile__("cld\n\t" "shrl $1,%%ecx\n\t" "jnc 1f\n\t" "movsb\n" "1:\tshrl $1,%%ecx\n\t" "jnc 2f\n\t"
@@ -1173,10 +1175,10 @@ void memory_copy(ObjectDesc * self, jint from, jint to, jint len)
 	CHECK_NULL_PTR(self);
 	CHECKVALID(self);
 	size = self->data[0];
-	if (to < 0 || len < 0 || to + len > size) {
+	if (to < 0 || len < 0 || len > size - to) {
 		sys_panic("to+len out of range");
 	}
-	if (from < 0 || from + len > size) {
+	if (from < 0 || len > size - from) {
 		sys_panic("from+len out of range");
 	}
 	mem = (jbyte *) self->data[1];
@@ -1199,9 +1201,9 @@ void memory_copyToByteArray(ObjectDesc * self, ArrayDesc * bytes, jint array_off
 	srcSize = self->data[0];
 	dstSize = bytes->size;
 
-	if (mem_offset < 0 || len < 0 || mem_offset + len > srcSize)
+	if (mem_offset < 0 || len < 0 || len > srcSize - mem_offset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
-	if (array_offset < 0 || array_offset + len > dstSize)
+	if (array_offset < 0 || len > dstSize - array_offset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 
 	src = self->data[1];
@@ -1227,14 +1229,14 @@ void memory_copyFromByteArray(ObjectDesc * self, ArrayDesc * bytes, jint array_o
 	dstSize = self->data[0];
 	srcSize = bytes->size;
 
-	if (mem_offset < 0 || len < 0 || mem_offset + len > dstSize) {
+	if (mem_offset < 0 || len < 0 || len > dstSize - mem_offset) {
 #ifdef DEBUG
 		printf("mem_offset+len > dstSize : %d+%d>%d\n", mem_offset, len, dstSize);
 #endif
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	}
 
-	if (array_offset < 0 || array_offset + len > srcSize) {
+	if (array_offset < 0 || len > srcSize - array_offset) {
 #ifdef DEBUG
 		printf("array_offset+len > srcSize : %d+%d>%d\n", array_offset, len, srcSize);
 #endif
@@ -1267,7 +1269,7 @@ void memory_copyToMemory(MemoryProxy * self, MemoryProxy * dst, jint srcOffset, 
 
 	dstSize = dst->size;
 	srcSize = self->size;
-	if (dstOffset < 0 || srcOffset < 0 || len < 0 || (dstOffset + len > dstSize) || (srcOffset + len > srcSize))
+	if (dstOffset < 0 || srcOffset < 0 || len < 0 || len > dstSize - dstOffset || len > srcSize - srcOffset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	mem = (jbyte *) dst->mem + dstOffset;
 	smem = (jbyte *) self->mem + srcOffset;
@@ -1305,7 +1307,7 @@ void memory_copyFromMemory(MemoryProxy * self, MemoryProxy * src, jint srcOffset
 	mem = (jbyte *) self->mem + dstOffset;
 	dstSize = self->size;
 	srcSize = src->size;
-	if (dstOffset < 0 || srcOffset < 0 || len < 0 || (dstOffset + len > dstSize) || (srcOffset + len > srcSize))
+	if (dstOffset < 0 || srcOffset < 0 || len < 0 || len > dstSize - dstOffset || len > srcSize - srcOffset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 #if 0
 	for (i = 0; i < len; i++) {
@@ -1687,7 +1689,7 @@ jint memory_getLittleEndian32(ObjectDesc * self, jint offset)
 	CHECK_NULL_PTR(self);
 	CHECKVALID(self);
 	size = self->data[0];
-	if (offset + 4 > size)
+	if (offset < 0 || 4 > size - offset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	mem = (jbyte *) self->data[1];
 	return *(jint *) (mem + offset);
@@ -1704,7 +1706,7 @@ void memory_setLittleEndian32(ObjectDesc * self, jint offset, jint value)
 	ASSERTMEMORY(self);
 	CHECKVALID(self);
 	size = self->data[0];
-	if (offset + 4 > size)
+	if (offset < 0 || 4 > size - offset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	mem = (jbyte *) self->data[1];
 	*(jint *) (mem + offset) = value;
@@ -1721,7 +1723,7 @@ jshort memory_getLittleEndian16(ObjectDesc * self, jint offset)
 	ASSERTMEMORY(self);
 	CHECKVALID(self);
 	size = self->data[0];
-	if (offset + 2 > size)
+	if (offset < 0 || 2 > size - offset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	mem = (jbyte *) self->data[1];
 	return *(jshort *) (mem + offset);
@@ -1738,7 +1740,7 @@ void memory_setLittleEndian16(ObjectDesc * self, jint offset, jshort value)
 	ASSERTMEMORY(self);
 	CHECKVALID(self);
 	size = self->data[0];
-	if (offset + 2 > size)
+	if (offset < 0 || 2 > size - offset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	mem = (jbyte *) self->data[1];
 	*(jshort *) (mem + offset) = value;
@@ -1755,7 +1757,7 @@ jint memory_getBigEndian32(ObjectDesc * self, jint offset)
 	CHECK_NULL_PTR(self);
 	CHECKVALID(self);
 	size = self->data[0];
-	if (offset + 4 > size)
+	if (offset < 0 || 4 > size - offset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	mem = (jbyte *) self->data[1];
 
@@ -1777,7 +1779,7 @@ void memory_setBigEndian32(ObjectDesc * self, jint offset, jint value)
 	CHECKVALID(self);
 
 	size = self->data[0];
-	if (offset + 4 > size)
+	if (offset < 0 || 4 > size - offset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	mem = (jbyte *) self->data[1];
 	asm volatile ("bswap %%eax":"=r" (value));
@@ -1795,7 +1797,7 @@ jshort memory_getBigEndian16(ObjectDesc * self, jint offset)
 	CHECK_NULL_PTR(self);
 	CHECKVALID(self);
 	size = self->data[0];
-	if (offset + 2 > size)
+	if (offset < 0 || 2 > size - offset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	mem = (jbyte *) self->data[1];
 	value = *(jshort *) (mem + offset);
@@ -1813,7 +1815,7 @@ void memory_setBigEndian16(ObjectDesc * self, jint offset, jshort value)
 	ASSERTMEMORY(self);
 	CHECKVALID(self);
 	size = self->data[0];
-	if (offset + 2 > size)
+	if (offset < 0 || 2 > size - offset)
 		exceptionHandler(THROW_MemoryIndexOutOfBounds);
 	mem = (jbyte *) self->data[1];
 	*(jshort *) (mem + offset) = ((value & 0x00ff) << 8) | ((value & 0xff00) >> 8);

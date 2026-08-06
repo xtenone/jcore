@@ -88,9 +88,10 @@ NOT IMPL jint readInt()
 #define readString(buf) { buf = codefilepos; while(codefilepos < codefileend && *codefilepos != 0){codefilepos++;}; if (codefilepos >= codefileend) sys_panic("CODEFILE: unterminated string (readString)"); codefilepos++; }
 
 #define readStringID(buf) { jint id ; readInt(id); \
+	if (id < 0) sys_panic("CODEFILE: readStringID: negative id"); \
 	if(id < string_table_size) {buf = (char *)string_table[id];} \
 	else if(string_table_size == 0) {buf = "";} \
-	else {buf = (char*)string_table[string_table_size - 1]; for(int ii = string_table_size - 1; ii < id; ii++) {while(*buf != 0){buf++;}; buf++;}} }
+	else {buf = (char*)string_table[string_table_size - 1]; for(int ii = string_table_size - 1; ii < id; ii++) {while(buf < codefileend && *buf != 0){buf++;}; if (buf >= codefileend) sys_panic("CODEFILE: readStringID walked past end of file"); buf++;}} }
 
 //#define readAllocString(buf) {jint nBytes; readInt(nBytes);  if (nBytes >= 10000) sys_panic("nBytes too large\n"); buf = malloc_string(domain, nBytes+1); readStringData(buf, nBytes);}
 
@@ -1415,6 +1416,14 @@ SharedLibDesc *loadSharedLibrary(DomainDesc * domain, char *filename, TempMemory
 	   read string table
 	 */
 	readInt(i);
+	/* i is a raw byte count for the string table region below; readInt()
+	 * only bounds-checked the 4 bytes it read, not the value itself. A
+	 * negative i would set `end` before codefilepos (and all subsequent
+	 * reads only check the upper bound against codefileend, so parsing
+	 * would silently continue reading before the buffer); an oversized
+	 * positive i would let the scan loops below walk past codefileend. */
+	if (i < 0 || i > codefileend - codefilepos)
+		sys_panic("CODEFILE: string table length out of range");
 	if (i == 0) {
 		string_table = NULL;
 		string_table_size = 0;
