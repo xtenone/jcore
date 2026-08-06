@@ -70,7 +70,10 @@ jint netemulation_open(ObjectDesc * self, ObjectDesc * deviceName, ArrayDesc * e
 
 
 	ifr.ifr_ifindex = 0;
-	strcpy(ifr.ifr_name, device);
+	if (strlen(device) >= sizeof(ifr.ifr_name))
+		sys_panic("netemulation_open: device name too long for ifr_name\n");
+	strncpy(ifr.ifr_name, device, sizeof(ifr.ifr_name) - 1);
+	ifr.ifr_name[sizeof(ifr.ifr_name) - 1] = '\0';
 	if (ioctl(sock, SIOGIFINDEX, &ifr) < 0)
 		sys_panic("Error in ioctl \n");
 	/*printf("ifr.ifr_ifindex %d \n",ifr.ifr_ifindex); */
